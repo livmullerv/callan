@@ -66,6 +66,16 @@
   }
   function dateOk(d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null; }
   function timeOk(t) { if (typeof t !== 'string') return null; var m = t.match(/^(\d{1,2}):(\d{2})$/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : null; }
+  function recurOk(r) {
+    var v = norm(r);
+    if (!v || v === 'none' || v === 'nincs') return { type: 'none' };
+    if (/^(week|weekly|hetente|heti)$/.test(v)) return { type: 'week' };
+    if (/^(2week|biweekly|kethetente)$/.test(v)) return { type: '2week' };
+    if (/^(month|monthly|havonta|havi)$/.test(v)) return { type: 'month' };
+    var n = parseInt(v, 10);
+    if (n > 0) return { type: 'days', n: n };
+    return { type: 'none' };
+  }
   function numOk(n) { var v = typeof n === 'number' ? n : U.parseNum(n); return v != null && v > 0 ? v : null; }
 
   Y.applyOps = function (state, doc) {
@@ -74,14 +84,16 @@
       try {
         var kind = norm(op.op || op.type), title = String(op.title || op.name || '').trim();
         if (!title) { skipped.push('cím nélküli tétel'); return; }
-        var p = findByName(state.projects.filter(function (x) { return !x.archived; }), op.project);
+        var p = findByName(state.projects.filter(function (x) { return Sch.projState(x) === 'active'; }), op.project) || findByName(state.projects, op.project);
         var c = findByName(state.categories, op.category) || (p ? Sch.cat(state, p.catId) : null);
         if (kind === 'task' || kind === 'feladat') {
           var hours = numOk(op.hours), est = numOk(op.est || op.minutes) || (hours ? Math.round(hours * 60) : null);
           var due = dateOk(op.due);
-          var t = { id: U.uid(), title: title, done: false, pushes: 0, spent: 0, createdAt: Date.now(), projectId: p ? p.id : null, catId: c ? c.id : null, from: 'claude' };
+          var t = { id: U.uid(), title: title, note: String(op.note || op.description || ''), recur: recurOk(op.repeat || op.recur), done: false, pushes: 0, spent: 0, createdAt: Date.now(), projectId: p ? p.id : null, catId: c ? c.id : null, from: 'claude' };
           if (due) { t.mode = 'due'; t.due = due; t.est = est || 60; t.chunk = 60; }
-          else { t.mode = 'day'; t.date = dateOk(op.date); t.time = timeOk(op.time); t.est = est; }
+          else { t.mode = 'day'; t.date = dateOk(op.date); t.time = t.date ? timeOk(op.time) : null; t.est = est; }
+          if (t.recur.type === 'month') t.recur.dom = U.parse(t.due || t.date || U.today()).getDate();
+          if (!t.date && !t.due) t.recur = { type: 'none' };
           if (op.remind !== undefined) t.remind = op.remind;
           state.tasks.push(t);
           done.push('feladat: ' + title);
@@ -94,6 +106,11 @@
           if (op.remind !== undefined) ev.remind = op.remind;
           state.events.push(ev);
           done.push('esemény: ' + title);
+        } else if (kind === 'log' || kind === 'naplo') {
+          if (!p) { skipped.push(title + ' (nincs ilyen projekt: ' + (op.project || '–') + ')'); return; }
+          var mins = numOk(op.minutes) || (numOk(op.hours) ? Math.round(numOk(op.hours) * 60) : null);
+          state.log.push({ id: 'lg_' + U.uid(), projectId: p.id, title: title, date: dateOk(op.date) || U.today(), mins: mins, note: String(op.note || op.description || ''), link: String(op.link || ''), at: Date.now(), from: 'claude' });
+          done.push('napló: ' + title + ' (' + p.name + ')');
         } else if (kind === 'idea' || kind === 'otlet') {
           var wp = findByName(state.projects.filter(function (x) { return x.catId === 'write' && !x.archived; }), op.project);
           state.ideas.push({ id: U.uid(), title: title, body: String(op.body || op.text || ''), projectId: wp ? wp.id : null, dictated: false, createdAt: Date.now(), from: 'claude' });
@@ -107,7 +124,7 @@
           var cat = findByName(state.categories, op.category) || state.categories[0];
           var coll = norm(op.kind) === 'collection' || norm(op.kind) === 'gyujto';
           var dl = dateOk(op.deadline);
-          state.projects.push({ id: 'p_' + U.uid(), name: title, catId: cat.id, kind: coll ? 'collection' : 'goal', goal: { type: 'none' }, deadline: coll ? null : dl, countdown: !!(dl && op.countdown), note: String(op.note || ''), createdAt: Date.now(), from: 'claude' });
+          state.projects.push({ id: 'p_' + U.uid(), name: title, catId: cat.id, kind: coll ? 'collection' : 'goal', status: 'active', client: String(op.client || ''), goal: { type: 'none' }, deadline: dl, countdown: !!(dl && op.countdown), note: String(op.note || op.description || ''), createdAt: Date.now(), from: 'claude' });
           done.push('projekt: ' + title);
         } else skipped.push(title + ' (ismeretlen típus: ' + (op.op || op.type) + ')');
       } catch (e) { skipped.push(String(op && op.title) + ' (hiba)'); }
@@ -147,12 +164,13 @@
     p('## Kategóriák');
     state.categories.forEach(function (c) { p('- ' + c.name); });
     p('');
-    p('## Projektek');
+    p('## Projektek (aktív)');
     state.categories.forEach(function (c) {
-      state.projects.filter(function (x) { return x.catId === c.id && !x.archived; }).forEach(function (x) {
-        var acts = state.activities.filter(function (a) { return a.projectId === x.id && !a.paused; }).map(function (a) { return a.title + ' (' + Sch.describe(a) + (a.time ? ', ' + a.time : '') + ', ' + a.dur + ' perc)'; });
+      state.projects.filter(function (x) { return x.catId === c.id && Sch.projState(x) === 'active'; }).forEach(function (x) {
+        var acts = state.activities.filter(function (a) { return a.projectId === x.id && !a.paused; }).map(function (a) { return a.title + ' (' + (a.log ? 'naplózott rutin' : 'szokás') + ', ' + Sch.describe(a) + (a.time ? ', ' + a.time : '') + ', ' + a.dur + ' perc)'; });
         var goal = x.goal && x.goal.type === 'quantity' && x.goal.target ? ' · cél: ' + x.goal.target + ' ' + (x.goal.unit || '') : '';
-        p('- ' + x.name + ' [' + c.name + ', ' + (x.kind === 'collection' ? 'gyűjtő' : 'célprojekt') + ']' + goal + (x.deadline ? ' · határidő: ' + x.deadline : '') + (acts.length ? ' · ütemezés: ' + acts.join('; ') : ''));
+        var mm = Sch.logMins(Sch.logFor(state, x.id, t.slice(0, 7)));
+        p('- ' + x.name + ' [' + c.name + ']' + (x.client ? ' · ügyfél: ' + x.client : '') + goal + (x.deadline ? ' · határidő: ' + x.deadline : '') + (mm ? ' · e hónapban naplózva: ' + Math.round(mm / 6) / 10 + ' óra' : '') + (acts.length ? ' · rendszeres: ' + acts.join('; ') : ''));
       });
     });
     p('');
@@ -169,9 +187,15 @@
     p('## Nyitott feladatok');
     var open = state.tasks.filter(function (x) { return !x.done; });
     if (!open.length) p('- nincs');
-    open.forEach(function (x) {
-      p('- ' + x.title + (x.mode === 'due' ? ' · határidő: ' + (x.due || '–') + ' · ' + Math.round((x.spent || 0) / 6) / 10 + '/' + Math.round((x.est || 0) / 6) / 10 + ' óra' : ' · ' + (x.date || 'nincs napja') + (x.time ? ' ' + x.time : '') + (x.est ? ' · ' + x.est + ' perc' : '')) + (x.projectId ? ' · ' + proj(x.projectId) : (x.catId ? ' · ' + cat(x.catId) : '')));
+    open.filter(function (x) { return Sch.projActive(state, x.projectId); }).forEach(function (x) {
+      var rc = Sch.recurTxt(x.recur);
+      p('- ' + x.title + (x.mode === 'due' ? ' · határidő: ' + (x.due || '–') + ' · ' + Math.round((x.spent || 0) / 6) / 10 + '/' + Math.round((x.est || 0) / 6) / 10 + ' óra' : ' · ' + (x.date || 'valamikor') + (x.time ? ' ' + x.time + ' (fix)' : '') + (x.est ? ' · ' + x.est + ' perc' : '')) + (rc ? ' · ismétlődik: ' + rc : '') + (x.projectId ? ' · ' + proj(x.projectId) : (x.catId ? ' · ' + cat(x.catId) : '')) + (x.note ? ' · ' + x.note.replace(/\s+/g, ' ').slice(0, 160) : ''));
     });
+    p('');
+    p('## Napló (utolsó 30 nap)');
+    var recent = (state.log || []).filter(function (e) { return e.date >= U.addDays(t, -30); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 80);
+    if (!recent.length) p('- nincs');
+    recent.forEach(function (e) { p('- ' + e.date + ' · ' + (e.projectId ? proj(e.projectId) + ' · ' : '') + e.title + (e.mins ? ' · ' + e.mins + ' perc' : '') + (e.note ? ' · ' + e.note.replace(/\s+/g, ' ').slice(0, 160) : '')); });
     p('');
     p('## Szokások');
     state.activities.filter(function (a) { return a.habit && !a.paused; }).forEach(function (a) { var s = Sch.streak(state, a); p('- ' + a.title + ': ' + s.cur + ' ' + s.unit + ' sorozat (rekord ' + s.best + ')'); });
@@ -221,13 +245,13 @@
 
   function counts(st) {
     if (!st) return null;
-    return { tasks: (st.tasks || []).length, events: (st.events || []).length, ideas: (st.ideas || []).length, treasures: (st.treasures || []).length, days: Object.keys(st.days || {}).length };
+    return { tasks: (st.tasks || []).length, events: (st.events || []).length, ideas: (st.ideas || []).length, treasures: (st.treasures || []).length, log: (st.log || []).filter(function (e) { return !e.migrated; }).length, days: Object.keys(st.days || {}).length };
   }
   Y.counts = counts;
   /* Még használatlan eszköz (csak a kezdő adatok vannak rajta)? */
   Y.pristine = function (st) {
     var c = counts(st);
-    return !c.tasks && !c.events && !c.ideas && !c.treasures && c.days <= 1 && !Object.keys(st.metricLogs || {}).length && !(st.periods || []).length;
+    return !c.tasks && !c.events && !c.ideas && !c.treasures && !c.log && c.days <= 1 && !Object.keys(st.metricLogs || {}).length && !(st.periods || []).length;
   };
   /* Link egy másik eszköz csatlakoztatásához (a titkos kulcs is benne van!). */
   Y.link = function () {

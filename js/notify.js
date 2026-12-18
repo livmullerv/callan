@@ -86,7 +86,7 @@
       add(seq, epoch(e.date, base - r), e.title, U.cap(msg));
     });
     state.tasks.forEach(function (t) {
-      if (t.done) return;
+      if (t.done || !Sch.projActive(state, t.projectId)) return;
       var rv = N.remindValue('task', t).value;
       if (rv === 'none') return;
       var seq = 'k-' + safe(t.id);

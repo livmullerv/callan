@@ -3,7 +3,7 @@
   var CA = window.CA = window.CA || {};
   var U = CA.util;
   var DB = 'callan', OS = 'kv', KEY = 'state', LS_KEY = 'callan-state';
-  var SCHEMA = 3;
+  var SCHEMA = 4;
   var S = CA.store = { SCHEMA: SCHEMA };
 
   function openDB() {
@@ -97,7 +97,26 @@
       });
       s.v = 3;
     }
-    ['categories', 'projects', 'activities', 'metrics', 'events', 'tasks', 'ideas', 'treasures', 'periods', 'treasureCats', 'inboxLog', 'inboxApplied'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    ['categories', 'projects', 'activities', 'metrics', 'events', 'tasks', 'ideas', 'treasures', 'periods', 'treasureCats', 'inboxLog', 'inboxApplied', 'log'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    if (s.v < 4) {
+      // 1.6: projekt = mappa; rendszeres teendők (szokás / naplózott rutin), feladatok leírással és ismétlődéssel, napló.
+      // Minden azonosító determinisztikus, hogy két eszköz külön-külön átalakítva is ugyanazt kapja.
+      s.activities.forEach(function (a) { if (a.log == null) a.log = !a.habit; });
+      s.projects.forEach(function (p) { if (!p.status) p.status = 'active'; if (p.client == null) p.client = ''; });
+      s.tasks.forEach(function (t) {
+        if (t.note == null) t.note = '';
+        if (!t.recur) t.recur = { type: 'none' };
+        if (t.done && !s.log.some(function (e) { return e.id === 'lg_' + t.id; })) {
+          var dd = t.doneAt ? U.ymd(new Date(t.doneAt)) : (t.date || t.due || U.today());
+          s.log.push({ id: 'lg_' + t.id, projectId: t.projectId || null, taskId: t.id, title: t.title, date: dd, mins: t.mode === 'due' ? (t.spent || null) : (t.est || null), note: '', link: '', at: t.doneAt || 0, final: true, migrated: true });
+        }
+      });
+      if (!s.projects.some(function (p) { return /egy[eé]ni v[aá]llalkoz/i.test(p.name); })) {
+        var hc = s.categories.find(function (c) { return c.id === 'home'; }) || s.categories[0];
+        if (hc) s.projects.push({ id: 'p_ev', name: 'Egyéni vállalkozás', catId: hc.id, kind: 'goal', goal: { type: 'none' }, deadline: null, countdown: false, status: 'active', client: '', note: 'Számlázás, könyvelés, bevallások, adminisztráció.', createdAt: 0 });
+      }
+      s.v = 4;
+    }
     ['metricLogs', 'days', 'overrides', 'notifySent'].forEach(function (k) { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     s.settings = Object.assign(S.defaultSettings(), s.settings || {});
     s.settings.cycle = Object.assign({ on: false, len: 28, period: 5 }, s.settings.cycle || {});
@@ -128,7 +147,9 @@
     var t = U.today();
     var WD = [0, 1, 2, 3, 4], ALL = [0, 1, 2, 3, 4, 5, 6];
     function act(id, projectId, title, sched, time, dur, extra) {
-      return Object.assign({ id: id, projectId: projectId, title: title, sched: sched, time: time, dur: dur, important: false, habit: false, startDate: t }, extra || {});
+      var o = Object.assign({ id: id, projectId: projectId, title: title, sched: sched, time: time, dur: dur, important: false, habit: false, startDate: t }, extra || {});
+      if (o.log == null) o.log = !o.habit;
+      return o;
     }
     return {
       v: SCHEMA,
@@ -154,8 +175,9 @@
         { id: 'p_house', name: 'Házimunka', catId: 'grow', kind: 'goal', goal: { type: 'none' }, deadline: null, countdown: false },
         { id: 'p_read', name: 'Olvasás', catId: 'hobby', kind: 'goal', goal: { type: 'none' }, deadline: null, countdown: false },
         { id: 'p_relax', name: 'Kikapcsolódás', catId: 'hobby', kind: 'collection', goal: { type: 'none' }, deadline: null, countdown: false },
-        { id: 'p_mom', name: 'MomLife', catId: 'family', kind: 'collection', goal: { type: 'none' }, deadline: null, countdown: false }
-      ],
+        { id: 'p_mom', name: 'MomLife', catId: 'family', kind: 'collection', goal: { type: 'none' }, deadline: null, countdown: false },
+        { id: 'p_ev', name: 'Egyéni vállalkozás', catId: 'home', kind: 'goal', goal: { type: 'none' }, deadline: null, countdown: false, note: 'Számlázás, könyvelés, bevallások, adminisztráció.' }
+      ].map(function (p) { p.status = 'active'; p.client = ''; return p; }),
       activities: [
         act('a_write', 'p_novel', 'Írás', { type: 'daily', days: WD }, '09:00', 120, { important: true, habit: true, metricId: 'm_words' }),
         act('a_lf', 'p_lf', 'Little Fires', { type: 'daily', days: WD }, '11:15', 75, { important: true }),
@@ -183,7 +205,8 @@
       treasures: [],
       treasureCats: S.defaultTreasureCats(),
       notifySent: {},
-      periods: []
+      periods: [],
+      log: []
     };
   };
 

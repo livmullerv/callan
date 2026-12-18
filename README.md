@@ -85,21 +85,38 @@ Claude a Google Drive-kapcsolatával új szövegfájlt hoz létre a **Callan pos
   "ops": [
     { "op": "task", "title": "Árajánlat", "date": "2026-11-17", "time": "10:00", "est": 45, "project": "Tradevance" },
     { "op": "task", "title": "Weboldal", "due": "2026-11-30", "hours": 10, "project": "Little Fires" },
+    { "op": "task", "title": "Havi riport", "date": "2026-12-05", "repeat": "havonta", "note": "Meta + Google Ads", "project": "Tradevance" },
+    { "op": "task", "title": "Logó frissítése", "project": "Little Fires" },
+    { "op": "log", "title": "Konzultáció", "date": "2026-12-17", "hours": 1.5, "note": "Januári kampány egyeztetése", "project": "Tradevance" },
     { "op": "event", "title": "Fogorvos", "date": "2026-11-18", "start": "15:30", "end": "16:15", "travel": 20, "category": "Család", "note": "…" },
     { "op": "event", "title": "Szülinap", "date": "2026-11-20", "allDay": true, "project": "MomLife" },
     { "op": "idea", "title": "Cím", "body": "Szöveg", "project": "Regény" },
     { "op": "treasure", "title": "Könyv címe", "category": "Könyv", "where": "Libri", "link": "https://…", "date": "2026-12-02" },
-    { "op": "project", "title": "Karácsony", "category": "Család", "kind": "collection" }
+    { "op": "project", "title": "Karácsony", "category": "Család", "client": "", "note": "Ajándékok, programok" }
   ]
 }
 ```
 
 - A projekteket és kategóriákat név szerint keresi meg, kis- és nagybetűtől, valamint ékezettől függetlenül.
 - Feladatnál a `due` határidős feladatot jelent (a `hours` vagy az `est` percben adja meg a rászánt időt). `due` nélkül adott napi feladat lesz, `date` és opcionális `time` mezővel.
+- Feladatnál `note` a leírás, `repeat` az ismétlődés (`hetente`, `kéthetente`, `havonta` vagy egy szám: ennyi naponta). Dátum és határidő nélkül „valamikor” feladat lesz. A `time` fix időpontot jelent.
+- A `log` naplóbejegyzést ír egy meglévő projekt naplójába (`hours` vagy `minutes`, `note`, `link`, `date`).
 - Eseménynél `start` nélkül egész napos lesz.
 - A sikeresen felvett tételeket és az esetleg kihagyottakat Callan a Ma képernyőn jelzi („Claude beírt … dolgot”).
 
 ## Változások
+
+**1.6.0**
+- A projekt mappa: feladatok, rendszeres teendők, események és napló egy helyen. Van projekt-adatlap szerkesztéssel, lezárással, archiválással és törléssel.
+- A rendszeres teendő kétféle lehet. A szokást csak kipipálod. A naplózott rutin kész-kor leírást és időt kér.
+- A feladat leírást, ismétlődést (hetente, kéthetente, havonta vagy egyéni) és fix időpontot kaphat, vagy lehet „valamikor” feladat határidő nélkül.
+- Kipipáláskor egy kész-ablak nyílik. Ide írod, mit csináltál, mennyi ideig tartott, és ha kell, adsz új határidőt. Az ismétlődő feladatoknál Callan javasolja a következőt.
+- A projekt naplója havonta összesíti az órákat, és egy gombbal kimásolható havi kivonatot ad, például ügyfélriporthoz. Az események is naplózhatók („Megtörtént, naplózom…”).
+- A Ma képernyő tetején egy sötét „Fix időpont” kártya mutatja, ami nem csúszhat el, az idővonalon pedig ezek a blokkok is kiemelve, FIX jelzéssel látszanak. Callan 90 perccel előtte szól.
+- A rugalmas feladatok fehér kártyák mozgató gombbal: 30 perccel korábbra vagy későbbre, illetve a következő szabad helyre tehetők. A szokások halványabbak.
+- Az idővonalon és a Naptárban látszanak a szabad sávok is. A Naptár napnézete órarács lett, és egy szabad sávra koppintva oda vehetsz fel új bejegyzést.
+- Az Eredményekben a naplózott munkaórák projektenként is látszanak.
+- Átalakításkor a korábban kész feladatok bekerülnek a naplóba, és létrejön az „Egyéni vállalkozás” projekt. A régi adatok megmaradnak.
 
 **1.5.0**
 - Asztali elrendezés: legalább 1000 px széles ablakban 2 vagy 3 képernyő látszik egymás mellett, mindegyik külön görgethető.

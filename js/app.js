@@ -2,14 +2,14 @@
 (function () {
   var CA = window.CA = window.CA || {};
   var U = CA.util, Sch = CA.sched, Store = CA.store, V = CA.views;
-  CA.VERSION = '1.5.0';
+  CA.VERSION = '1.6.0';
   var ALL = [0, 1, 2, 3, 4, 5, 6];
 
   var state = null, root = null;
   var ui = {
     tab: 'ma', sheet: null, stack: [], cal: { month: null, sel: null }, notes: 'ideas', ideaF: 'all', trF: 'all', res: 7,
     q: { title: '', body: '', proj: '', dictated: false }, showGot: false, showDone: false, showPast: false, showArch: false,
-    toast: null, update: null, listening: false, persisted: false, day: null
+    toast: null, update: null, listening: false, persisted: false, day: null, showClosed: false
   };
   CA.ui = ui;
 
@@ -158,28 +158,37 @@
       } else if (ds.edit === 'task') {
         var k = state.tasks.find(function (x) { return x.id === ds.id; });
         if (!k) return;
-        s.draft = { mode: 'task', editId: k.id, title: k.title, tmode: k.mode || 'day', date: k.date || '', time: k.time || '', due: k.due || '', estH: k.est ? String(Math.round(k.est / 60 * 100) / 100).replace('.', ',') : '', chunk: k.chunk || 60, spent: k.spent || 0, catId: k.catId, projectId: k.projectId || '', res: {}, remind: k.remind };
+        s.draft = { mode: 'task', editId: k.id, title: k.title, tmode: k.mode === 'due' ? 'due' : (k.date ? 'day' : 'some'), date: k.date || '', time: k.time || '', due: k.due || '', estH: k.est ? String(Math.round(k.est / 60 * 100) / 100).replace('.', ',') : '', chunk: k.chunk || 60, spent: k.spent || 0, catId: k.catId, projectId: k.projectId || '', res: {}, remind: k.remind, note: k.note || '', recur: (k.recur && k.recur.type) || 'none', recurN: (k.recur && k.recur.n) || 3 };
       } else {
         var p = ds.proj ? Sch.proj(state, ds.proj) : null;
-        s.draft = { mode: ds.mode || 'event', title: '', date: ds.proj && ds.mode === 'task' ? '' : (ds.date || ui.cal.sel || t), start: '', end: '', allDay: false, travel: '', catId: p ? p.catId : null, projectId: p ? p.id : '', note: '', res: {}, tmode: 'day', time: '', due: '', estH: '', chunk: 60, spent: 0 };
+        var st0 = ds.time || '', en0 = '';
+        if (st0) { var m0 = U.toMin(st0), mu = ds.until ? U.toMin(ds.until) : m0 + 60; en0 = U.toInputTime(Math.min(m0 + 60, mu)); }
+        s.draft = { mode: ds.mode || 'event', title: '', date: ds.date || (ds.proj && ds.mode === 'task' ? '' : (ds.proj ? t : (ui.cal.sel || t))), start: st0, end: en0, allDay: false, travel: '', catId: p ? p.catId : null, projectId: p ? p.id : '', note: '', res: {}, tmode: 'day', time: st0, due: '', estH: '', chunk: 60, spent: 0, recur: 'none', recurN: 3 };
       }
       s.id = ds.id || 'new';
     } else if (type === 'projForm') {
-      if (ds.id) {
-        var pr = Sch.proj(state, ds.id);
-        var gm = pr.goal && pr.goal.metricId ? state.metrics.find(function (m) { return m.id === pr.goal.metricId; }) : state.metrics.find(function (m) { return m.projectId === pr.id && m.projectMetric; });
-        s.draft = {
-          id: pr.id, kind: pr.kind, name: pr.name, catId: pr.catId, note: pr.note || '', goalType: (pr.goal && pr.goal.type) || 'none',
-          target: pr.goal && pr.goal.target != null ? pr.goal.target : '', unit: (pr.goal && pr.goal.unit) || '', start: pr.goal && pr.goal.start ? pr.goal.start : '',
-          hasDeadline: !!pr.deadline, deadline: pr.deadline || '', countdown: !!pr.countdown,
-          acts: state.activities.filter(function (a) { return a.projectId === pr.id; }).map(function (a) {
-            return { id: a.id, title: a.title, type: a.sched.type === 'weekdays' ? 'daily' : a.sched.type, n: a.sched.n || 2, quota: a.sched.quota || 1, days: (a.sched.days && a.sched.days.length ? a.sched.days : ALL).slice(), time: a.time || '', dur: a.dur, important: !!a.important, habit: !!a.habit };
-          }),
-          metricOn: !!gm, metricId: gm ? gm.id : null, metricName: gm ? gm.name : '', metricUnit: gm ? gm.unit : '', metricTarget: gm && gm.target != null ? gm.target : ''
-        };
-      } else {
-        s.draft = { kind: 'goal', name: '', catId: state.categories[0] ? state.categories[0].id : null, note: '', goalType: 'none', target: '', unit: '', start: '', hasDeadline: false, deadline: '', countdown: true, acts: [newAct()], metricOn: false, metricName: '', metricUnit: '', metricTarget: '' };
-      }
+      var pr = ds.id ? Sch.proj(state, ds.id) : null;
+      var gm = pr ? (pr.goal && pr.goal.metricId ? state.metrics.find(function (m) { return m.id === pr.goal.metricId; }) : state.metrics.find(function (m) { return m.projectId === pr.id && m.projectMetric; })) : null;
+      s.draft = pr ? {
+        id: pr.id, name: pr.name, catId: pr.catId, client: pr.client || '', note: pr.note || '', goalType: (pr.goal && pr.goal.type === 'quantity') ? 'quantity' : 'none',
+        target: pr.goal && pr.goal.target != null ? pr.goal.target : '', unit: (pr.goal && pr.goal.unit) || '', start: pr.goal && pr.goal.start ? pr.goal.start : '',
+        hasDeadline: !!pr.deadline, deadline: pr.deadline || '', countdown: !!pr.countdown,
+        metricOn: !!gm, metricId: gm ? gm.id : null, metricName: gm ? gm.name : '', metricUnit: gm ? gm.unit : '', metricTarget: gm && gm.target != null ? gm.target : ''
+      } : { name: '', catId: state.categories[0] ? state.categories[0].id : null, client: '', note: '', goalType: 'none', target: '', unit: '', start: '', hasDeadline: false, deadline: '', countdown: true, metricOn: false, metricName: '', metricUnit: '', metricTarget: '' };
+      s.id = ds.id || 'new';
+    } else if (type === 'proj') {
+      s.month = (ui.sheet && ui.sheet.type === 'proj' && ui.sheet.id === ds.id && ui.sheet.month) || U.today().slice(0, 7);
+    } else if (type === 'act') {
+      var ac = ds.id ? Sch.act(state, ds.id) : null;
+      s.draft = ac ? { id: ac.id, projectId: ac.projectId, title: ac.title, type: ac.sched.type === 'weekdays' ? 'daily' : ac.sched.type, n: ac.sched.n || 2, quota: ac.sched.quota || 1, days: (ac.sched.days && ac.sched.days.length ? ac.sched.days : ALL).slice(), time: ac.time || '', dur: ac.dur, important: !!ac.important, habit: !!ac.habit, log: !!ac.log, paused: !!ac.paused }
+        : Object.assign(newAct(), { projectId: ds.proj || null, log: false });
+      s.id = ds.id || 'new';
+    } else if (type === 'log') {
+      s.draft = logDraft(ds);
+      if (!s.draft) return;
+      s.id = ds.id || ds.task || ds.event || 'new';
+    } else if (type === 'export') {
+      s.month = ds.month || U.today().slice(0, 7);
     } else if (type === 'idea') {
       var i = state.ideas.find(function (x) { return x.id === ds.id; });
       if (!i) return;
@@ -269,21 +278,98 @@
     });
   }
 
+  /* ---------- Napló ---------- */
+  function minsH(m) { return m ? String(Math.round(m / 60 * 100) / 100).replace('.', ',') : ''; }
+  function snapshot(t) { return { date: t.date || null, due: t.due || null, time: t.time || null, spent: t.spent || 0, done: !!t.done, doneAt: t.doneAt || null, pushes: t.pushes || 0 }; }
+  function findItem(date, id) { var day = date && state.days[date]; return day ? day.items.find(function (i) { return i.id === id; }) || null : null; }
+  function logDraft(ds) {
+    var t = U.today();
+    if (ds.id) {
+      var e = state.log.find(function (x) { return x.id === ds.id; });
+      if (!e) return null;
+      return { kind: 'edit', editId: e.id, title: e.title, projectId: e.projectId || '', date: e.date, minsH: minsH(e.mins), note: e.note || '', link: e.link || '' };
+    }
+    if (ds.event) {
+      var ev = state.events.find(function (x) { return x.id === ds.event; });
+      if (!ev) return null;
+      var em = ev.allDay ? null : (U.toMin(ev.end) || U.toMin(ev.start) + 60) - U.toMin(ev.start);
+      return { kind: 'new', eventId: ev.id, title: ev.title, projectId: ev.projectId || '', date: ev.date, minsH: minsH(em), note: '', link: '' };
+    }
+    if (ds.task || ds.item) {
+      var it = ds.item ? findItem(ds.date, ds.item) : null;
+      var tk = ds.task ? Sch.task(state, ds.task) : (it && it.kind === 'task' ? Sch.task(state, it.refId) : null);
+      var ac = it && it.kind === 'activity' ? Sch.act(state, it.refId) : null;
+      if (!it && tk) { // listából: ha ma van nyitott blokkja, azt pipálja ki
+        var td = state.days[t], cand = td && td.items.find(function (i) { return i.kind === 'task' && i.refId === tk.id && !i.done; });
+        if (cand) { it = cand; ds.date = t; }
+      }
+      if (!tk && !ac) return null;
+      var date = (it && ds.date) || t;
+      var mins = it ? it.dur : (tk && tk.est ? (tk.mode === 'due' ? Math.min(60, Sch.taskRemaining(tk) || 60) : tk.est) : null);
+      var d = { kind: 'done', taskId: tk ? tk.id : null, actId: ac ? ac.id : null, itemDate: it ? ds.date : null, itemId: it ? it.id : null, title: (tk || ac).title, projectId: (tk || ac).projectId || '', date: date, minsH: minsH(mins), note: '', link: '', full: true, nextOn: false, next: '' };
+      if (tk) {
+        if (tk.mode === 'due' && tk.est) d.full = (tk.spent || 0) + (mins || 0) >= tk.est;
+        var nx = Sch.nextDate(tk, date);
+        d.nextOn = !!nx; d.next = nx || U.addDays(date, 7);
+      }
+      return d;
+    }
+    var pp = ds.proj ? Sch.proj(state, ds.proj) : null;
+    return { kind: 'new', title: '', projectId: pp ? pp.id : '', date: t, minsH: '', note: '', link: '' };
+  }
+  function undoLog(e) {
+    // Visszaállítja a feladatot a pipálás előtti állapotra, és leveszi a pipát a napról.
+    if (e.taskId && e.undo) { var tk = Sch.task(state, e.taskId); if (tk) Object.assign(tk, e.undo); }
+    if (e.ref) { var p = e.ref.split('|'), it = findItem(p[0], p[1]); if (it) { it.done = false; it.doneAt = null; } }
+    state.log = state.log.filter(function (x) { return x.id !== e.id; });
+  }
+  function removeProjFromDays(pid) {
+    var t = U.today();
+    Object.keys(state.days).forEach(function (d) {
+      if (d < t) return;
+      var day = state.days[d];
+      day.items = day.items.filter(function (i) { return !((i.kind === 'activity' || i.kind === 'task') && i.projectId === pid && !i.done); });
+      day.top3 = (day.top3 || []).filter(function (id) { return day.items.some(function (i) { return i.id === id; }); });
+    });
+  }
+  function setProjActive(p, on) {
+    state.activities.forEach(function (a) {
+      if (a.projectId !== p.id) return;
+      if (!on) { if (!a.paused) { a.paused = true; a.pausedBy = 'proj'; } }
+      else if (a.pausedBy !== 'user') { a.paused = false; delete a.pausedBy; }
+    });
+    if (!on) removeProjFromDays(p.id);
+    else {
+      var t = U.today();
+      if (state.days[t]) state.activities.forEach(function (a) { if (a.projectId === p.id && !a.paused && Sch.isDue(state, a, t)) Sch.addToDay(state, t, a); });
+    }
+  }
+  function moveItem(date, id, m) {
+    var info = Sch.getDay(state, date), it = info.items.find(function (i) { return i.id === id; });
+    if (!it || m == null) return false;
+    m = Math.max(0, Math.min(24 * 60 - (it.dur || 15), m));
+    if (info.fixed) { it.start = m; it.end = m + it.dur; delete it.auto; delete it.hard; Sch.markConflicts(info.day.items); Sch.sortItems(info.day.items); }
+    else state.overrides[(it.kind === 'task' ? 'k:' : '') + it.refId + '|' + date] = { time: U.toInputTime(m) };
+    return true;
+  }
+
   /* ---------- Műveletek ---------- */
   var A = {};
+  A.toggle = function (d) { ui[d.k] = !ui[d.k]; render(); };
   A.deskMove = function (d) { deskMove(Number(d.d)); };
   A.deskCols = function (d) { lsSet('callan.cols', String(d.n)); render(); };
   A.tab = function (d) { ui.tab = d.t; closeAll(); if (d.t === 'cal' && !ui.cal.sel) ui.cal.sel = U.today(); render(); };
   A.open = function (d) { openSheet(d.s, d); };
   A.close = function () { closeSheet(); };
   A.d = function (d) {
+    if (d.k === 'logMode') { ui.sheet.draft.log = d.v === 'log'; ui.sheet.draft.habit = d.v !== 'log'; render(); return; }
     setPath(ui.sheet.draft, d.k, d.v);
     if (d.k === 'mode') ui.sheet.draft.res = {};
     render();
   };
   A.dToggle = function (d) { setPath(ui.sheet.draft, d.k, !getPath(ui.sheet.draft, d.k)); render(); };
   A.dDay = function (d) {
-    var arr = ui.sheet.draft.acts[+d.i].days, k = +d.d, at = arr.indexOf(k);
+    var arr = d.i === 'x' ? ui.sheet.draft.days : ui.sheet.draft.acts[+d.i].days, k = +d.d, at = arr.indexOf(k);
     if (at >= 0) { if (arr.length > 1) arr.splice(at, 1); } else { arr.push(k); arr.sort(); }
     render();
   };
@@ -296,16 +382,18 @@
     if (!day) return;
     var it = day.items.find(function (i) { return i.id === d.id; });
     if (!it) return;
-    it.done = !it.done; it.doneAt = it.done ? Date.now() : null;
-    if (it.kind === 'task') {
-      var tk = state.tasks.find(function (x) { return x.id === it.refId; });
-      if (tk && tk.mode === 'due') {
-        tk.spent = Math.max(0, (tk.spent || 0) + (it.done ? it.dur : -it.dur));
-        if (it.done && tk.est && tk.spent >= tk.est && !tk.done) { tk.done = true; tk.doneAt = Date.now(); commit(); toast('„' + tk.title + '” kész. Szép munka.'); return; }
-        if (!it.done && tk.done && tk.spent < tk.est) tk.done = false;
-        if (it.done) { commit(); toast('Levonva. Még ' + U.num(Math.max(0, tk.est - tk.spent) / 60, 1) + ' óra van hátra belőle.'); return; }
-      } else if (tk) { tk.done = it.done; tk.doneAt = it.doneAt; }
+    var ac = it.kind === 'activity' ? Sch.act(state, it.refId) : null;
+    if (!it.done && (it.kind === 'task' || (ac && ac.log))) { openSheet('log', { date: d.date, item: it.id }); return; }
+    if (it.done) {
+      var ref = d.date + '|' + it.id, e = state.log.slice().reverse().find(function (x) { return x.ref === ref; });
+      if (e) { undoLog(e); commit(); toast('Visszavonva, a naplóbejegyzés törölve.'); return; }
+      if (it.kind === 'task') { // régi, napló nélküli pipa
+        var tk0 = Sch.task(state, it.refId);
+        if (tk0 && tk0.mode === 'due') { tk0.spent = Math.max(0, (tk0.spent || 0) - it.dur); if (tk0.done && tk0.spent < tk0.est) tk0.done = false; }
+        else if (tk0) { tk0.done = false; tk0.doneAt = null; }
+      }
     }
+    it.done = !it.done; it.doneAt = it.done ? Date.now() : null;
     commit();
   };
   A.star = function (d) {
@@ -319,8 +407,91 @@
   };
   A.task = function (d) {
     var t = state.tasks.find(function (x) { return x.id === d.id; }); if (!t) return;
-    t.done = !t.done; t.doneAt = t.done ? Date.now() : null;
-    commit();
+    if (t.done) { A.reopenTask(d); return; }
+    openSheet('log', { task: t.id });
+  };
+  A.reopenTask = function (d) {
+    var t = Sch.task(state, d.id); if (!t) return;
+    t.done = false; t.doneAt = null;
+    if (ui.sheet && ui.sheet.type === 'log') closeSheet();
+    commit(); toast('„' + t.title + '” újra nyitott. A naplóbejegyzés megmarad.');
+  };
+  A.saveLog = function () {
+    var d = ui.sheet.draft, t = U.today(), now = Date.now();
+    var title = (d.title || '').trim();
+    if (!title) { toast('Írd be, mi volt.'); return; }
+    var mins = V.estMinutes(d.minsH);
+    if (d.kind === 'edit') {
+      var ex = state.log.find(function (x) { return x.id === d.editId; });
+      if (ex) Object.assign(ex, { title: title, projectId: d.projectId || null, date: d.date || ex.date, mins: mins, note: (d.note || '').trim(), link: (d.link || '').trim() });
+      closeSheet(); commit(); toast('Bejegyzés frissítve.'); return;
+    }
+    var e = { id: 'lg_' + U.uid(), projectId: d.projectId || null, title: title, date: d.date || t, mins: mins, note: (d.note || '').trim(), link: (d.link || '').trim(), at: now };
+    if (d.eventId) e.eventId = d.eventId;
+    var msg = 'Naplózva.';
+    if (d.kind === 'done') {
+      var it = d.itemId ? findItem(d.itemDate, d.itemId) : null;
+      if (d.actId) e.actId = d.actId;
+      if (d.taskId) {
+        var tk = Sch.task(state, d.taskId);
+        if (tk) {
+          e.taskId = tk.id; e.undo = snapshot(tk);
+          var full = tk.mode !== 'due' || !tk.est || d.full;
+          if (tk.mode === 'due') tk.spent = (tk.spent || 0) + (mins || (it ? it.dur : 0));
+          if (!full) { e.partial = true; msg = 'Naplózva. Még ' + U.num(Sch.taskRemaining(tk) / 60, 1) + ' óra van hátra belőle.'; }
+          else {
+            e.final = true;
+            if (d.nextOn && d.next) {
+              if (tk.mode === 'due') { tk.due = d.next; tk.spent = 0; } else tk.date = d.next;
+              tk.done = false; tk.doneAt = null; tk.pushes = 0; e.next = d.next;
+              msg = 'Naplózva. Következő: ' + U.fmtLong(d.next) + '.';
+            } else { tk.done = true; tk.doneAt = now; msg = 'Kész és naplózva.'; }
+          }
+        }
+      }
+      if (it) { it.done = true; it.doneAt = now; e.ref = d.itemDate + '|' + d.itemId; }
+    }
+    state.log.push(e);
+    closeSheet(); commit(); toast(msg);
+  };
+  A.delLog = function () {
+    var e = state.log.find(function (x) { return x.id === ui.sheet.draft.editId; }); if (!e) return;
+    var latest = e.taskId ? state.log.filter(function (x) { return x.taskId === e.taskId; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); })[0] : null;
+    var restore = latest && latest.id === e.id && e.undo;
+    if (!confirm('Törlöd ezt a naplóbejegyzést?' + (restore ? ' A feladat visszaáll a kipipálás előtti állapotába.' : ''))) return;
+    if (restore) undoLog(e);
+    else { if (e.ref) { var p0 = e.ref.split('|'), it0 = findItem(p0[0], p0[1]); if (it0) it0.done = false; } state.log = state.log.filter(function (x) { return x.id !== e.id; }); }
+    closeSheet(); commit(); toast('Bejegyzés törölve.');
+  };
+  A.projMonth = function (d) {
+    var s0 = ui.sheet; if (!s0) return;
+    var m = (s0.month || U.today().slice(0, 7)).split('-').map(Number);
+    var nm = U.ymd(new Date(m[0], m[1] - 1 + (+d.d), 1)).slice(0, 7);
+    if (nm > U.today().slice(0, 7)) return;
+    s0.month = nm; render();
+  };
+  function reportText() { var s0 = ui.sheet; return V.monthReport(state, s0.id, s0.month); }
+  A.exportCopy = function () {
+    var txt = reportText();
+    function fallback() { var ta = document.getElementById('ex-txt'); if (ta) { ta.removeAttribute('readonly'); ta.select(); try { document.execCommand('copy'); toast('Kimásolva.'); } catch (e) { toast('Jelöld ki a szöveget, és másold ki.'); } ta.setAttribute('readonly', ''); } }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast('Kimásolva. Beillesztheted egy levélbe vagy riportba.'); }, fallback);
+    else fallback();
+  };
+  A.exportShare = function () {
+    var p = Sch.proj(state, ui.sheet.id);
+    navigator.share({ title: (p ? p.name : 'Callan') + ' – havi kivonat', text: reportText() }).catch(function () { /* megszakítva */ });
+  };
+  A.itemShift = function (d) {
+    var info = Sch.getDay(state, d.date), it = info.items.find(function (i) { return i.id === d.id; });
+    if (!it || it.start == null) return;
+    var m;
+    if (d.m === 'free') {
+      var from = Math.max(it.start + 15, d.date === U.today() ? Math.ceil(U.nowMin() / 15) * 15 : 0);
+      m = Sch.findSlot(state, info.items.filter(function (i) { return i !== it; }), it.dur, it.catId, from);
+      if (m == null) { toast('Ma már nincs ilyen hosszú szabad hely.'); return; }
+    } else m = it.start + (+d.m);
+    if (!moveItem(d.date, d.id, m)) return;
+    closeAll(); commit(); toast('Áthelyezve: ' + U.toHM(m) + '.');
   };
   A.taskMove = function (d) {
     var i = state.tasks.findIndex(function (x) { return x.id === d.id; }); if (i < 0) return;
@@ -351,11 +522,8 @@
   A.itemTime = function (d) {
     var v = (document.getElementById('it-time') || {}).value;
     if (!v) { toast('Adj meg egy időpontot.'); return; }
-    var info = Sch.getDay(state, d.date), it = info.items.find(function (i) { return i.id === d.id; });
-    if (!it) return;
-    if (info.fixed) { it.start = U.toMin(v); it.end = it.start + it.dur; Sch.markConflicts(info.day.items); Sch.sortItems(info.day.items); }
-    else state.overrides[(it.kind === 'task' ? 'k:' : '') + it.refId + '|' + d.date] = { time: v };
-    closeAll(); Store.save(state); toast('Áthelyezve: ' + v + '.');
+    if (!moveItem(d.date, d.id, U.toMin(v))) return;
+    closeAll(); Store.save(state); syncSoon(); cloudSoon(); toast('Áthelyezve: ' + v + '.');
   };
   A.addToday = function (d) {
     var a = Sch.act(state, d.id); if (!a) return;
@@ -593,11 +761,15 @@
       Object.keys(d.res || {}).forEach(function (id) { if (d.res[id]) Sch.resolve(state, d.date, id, d.res[id]); });
       closeSheet(); commit(); toast(d.editId ? 'Esemény frissítve.' : 'Bekerült a naptárba: ' + U.fmtLong(d.date));
     } else {
-      var est = V.estMinutes(d.estH), due = d.tmode === 'due';
+      var est = V.estMinutes(d.estH), due = d.tmode === 'due', some = d.tmode === 'some';
       if (due && !d.due) { toast('Add meg a határidőt.'); return; }
       if (due && !est) { toast('Add meg, mennyi időt szánsz rá.'); return; }
+      if (d.tmode === 'day' && !d.date) { toast('Válassz napot, vagy a „Valamikor” lehetőséget.'); return; }
       var t = d.editId ? state.tasks.find(function (x) { return x.id === d.editId; }) : { id: U.uid(), done: false, pushes: 0, spent: 0, createdAt: Date.now() };
-      Object.assign(t, { title: d.title.trim(), mode: due ? 'due' : 'day', date: due ? null : (d.date || null), time: due ? null : (d.time || null), due: due ? d.due : null, est: est, chunk: due ? (+d.chunk || 60) : null, projectId: d.projectId || null, catId: d.catId || (p && p.catId) || null, remind: d.remind });
+      var recur = some || !d.recur || d.recur === 'none' ? { type: 'none' } : { type: d.recur };
+      if (recur.type === 'days') recur.n = Math.max(1, parseInt(d.recurN, 10) || 1);
+      if (recur.type === 'month') recur.dom = U.parse(due ? d.due : d.date).getDate();
+      Object.assign(t, { title: d.title.trim(), note: (d.note || '').trim(), recur: recur, mode: due ? 'due' : 'day', date: due || some ? null : (d.date || null), time: due || some ? null : (d.time || null), due: due ? d.due : null, est: est, chunk: due ? (+d.chunk || 60) : null, projectId: d.projectId || null, catId: (p && p.catId) || d.catId || null, remind: d.remind });
       if (due && t.done && t.spent < t.est) t.done = false;
       if (!d.editId) state.tasks.push(t);
       closeSheet(); commit();
@@ -605,7 +777,7 @@
         var plan = Sch.taskPlan(state, t), keys = Object.keys(plan).sort();
         var inToday = state.days[U.today()] && state.days[U.today()].items.some(function (i) { return i.refId === t.id && !i.done; });
         toast(keys.length || inToday ? 'Ütemezve ' + U.untilDay(t.due) + (keys.length ? ', első alkalom: ' + U.relDay(keys[0]) : ', ma') + '.' : 'Elmentve.');
-      } else toast(d.editId ? 'Feladat frissítve.' : (t.date ? 'Feladat elmentve: ' + U.relDay(t.date) + '.' : 'Feladat elmentve. A heti tervezésnél osztod be.'));
+      } else toast(d.editId ? 'Feladat frissítve.' : (t.date ? 'Feladat elmentve: ' + U.relDay(t.date) + (t.time ? ', ' + t.time + ' (fix időpont)' : '') + '.' : 'Elmentve „valamikor” feladatként. A heti tervezésnél beoszthatod.'));
     }
   };
   A.delEntry = function () {
@@ -616,79 +788,91 @@
     closeAll(); commit(); toast('Törölve.');
   };
   A.saveProj = function () {
-    var d = ui.sheet.draft, t = U.today();
+    var d = ui.sheet.draft;
     if (!(d.name || '').trim()) { toast('Adj nevet a projektnek.'); return; }
-    if (!d.catId) { toast('Válassz kategóriát.'); return; }
+    if (!d.catId) { toast('Válassz területet.'); return; }
     var isNew = !d.id;
-    var p = isNew ? { id: 'p_' + U.uid(), createdAt: Date.now() } : Sch.proj(state, d.id);
-    p.name = d.name.trim(); p.catId = d.catId; p.kind = d.kind; p.note = d.note || '';
-    var keep = {}, created = [];
-    if (d.kind === 'collection') {
-      p.goal = { type: 'none' }; p.deadline = null; p.countdown = false;
-    } else {
-      p.goal = { type: d.goalType };
-      if (d.goalType === 'quantity') { p.goal.target = U.parseNum(d.target); p.goal.unit = (d.unit || '').trim(); p.goal.start = U.parseNum(d.start) || 0; }
-      p.deadline = d.hasDeadline && d.deadline ? d.deadline : null;
-      p.countdown = !!(p.deadline && d.countdown);
-      d.acts.forEach(function (a) {
-        if (a.type === 'none') return;
-        var ex = a.id ? Sch.act(state, a.id) : null;
-        var sched = { type: a.type, days: a.days.slice(), n: Math.max(2, parseInt(a.n, 10) || 2), quota: Math.max(1, parseInt(a.quota, 10) || 1) };
-        if (a.type === 'every') sched.anchor = ex && ex.sched.type === 'every' && ex.sched.anchor ? ex.sched.anchor : t;
-        var obj = ex || { id: 'a_' + U.uid(), projectId: p.id, startDate: t };
-        Object.assign(obj, { title: (a.title || '').trim() || p.name, sched: sched, time: a.time || null, dur: Math.max(5, parseInt(a.dur, 10) || 30), important: !!a.important, habit: !!a.habit });
-        if (!ex) { state.activities.push(obj); created.push(obj); }
-        keep[obj.id] = 1;
-      });
-    }
-    var removed = {};
-    state.activities = state.activities.filter(function (a) { if (a.projectId === p.id && !keep[a.id]) { removed[a.id] = 1; return false; } return true; });
-    removeActsFromDays(removed);
-    // Napi szám
+    var p = isNew ? { id: 'p_' + U.uid(), createdAt: Date.now(), status: 'active', kind: 'goal' } : Sch.proj(state, d.id);
+    p.name = d.name.trim(); p.catId = d.catId; p.client = (d.client || '').trim(); p.note = (d.note || '').trim();
+    p.goal = { type: d.goalType === 'quantity' ? 'quantity' : 'none', metricId: p.goal && p.goal.metricId || null };
+    if (p.goal.type === 'quantity') { p.goal.target = U.parseNum(d.target); p.goal.unit = (d.unit || '').trim(); p.goal.start = U.parseNum(d.start) || 0; }
+    p.deadline = d.hasDeadline && d.deadline ? d.deadline : null;
+    p.countdown = !!(p.deadline && d.countdown);
+    // a projekt területe a feladataira is átszáll
+    state.tasks.forEach(function (x) { if (x.projectId === p.id) x.catId = p.catId; });
     var firstAct = state.activities.find(function (a) { return a.projectId === p.id; });
     var m = d.metricId ? state.metrics.find(function (x) { return x.id === d.metricId; }) : null;
-    if (d.kind !== 'collection' && d.metricOn) {
+    if (d.metricOn) {
       if (!m) { m = { id: 'm_' + U.uid(), projectId: p.id, mode: 'daily', doneWhen: 'any', projectMetric: true }; state.metrics.push(m); }
       m.name = (d.metricName || '').trim() || p.name; m.unit = (d.metricUnit || '').trim(); m.target = U.parseNum(d.metricTarget);
-      m.activityId = firstAct ? firstAct.id : null;
+      if (!m.activityId) m.activityId = firstAct ? firstAct.id : null;
       if (p.goal.type === 'quantity') p.goal.metricId = m.id;
     } else if (m) {
       state.metrics = state.metrics.filter(function (x) { return x.id !== m.id; });
-      if (p.goal && p.goal.metricId === m.id) p.goal.metricId = null;
+      if (p.goal.metricId === m.id) p.goal.metricId = null;
     }
     if (isNew) state.projects.push(p);
-    ui.stack = []; ui.sheet = { type: 'proj', id: p.id };
-    Store.save(state); render();
-    // Ma is bekerüljön? Ütközik-e valahol a következő héten?
-    var dueToday = created.find(function (a) { return Sch.isDue(state, a, t) && state.days[t] && !state.days[t].items.some(function (i) { return i.refId === a.id; }); });
-    var clash = null;
-    for (var k = 1; k <= 7 && !clash; k++) {
-      var dd = U.addDays(t, k);
-      var its = Sch.getDay(state, dd).items;
-      var hit = its.find(function (i) { return i.conflict && i.projectId === p.id; });
-      if (hit) clash = { date: dd, it: hit };
-    }
-    if (clash) toast(U.cap(U.relDay(clash.date)) + ' ütközik: ' + clash.it.title + '. A Naptárban rendezheted.');
-    else if (dueToday) toast('Holnaptól ott lesz a napodban.', 'addToday', dueToday.id, 'Mára is');
-    else toast(isNew ? 'Projekt elmentve.' : 'Változások elmentve.');
+    ui.stack = []; ui.sheet = { type: 'proj', id: p.id, month: U.today().slice(0, 7) };
+    commit(); toast(isNew ? 'Projekt kész. Vedd fel a feladatait és a rendszeres teendőit.' : 'Változások elmentve.');
+  };
+  A.saveAct = function () {
+    var a = ui.sheet.draft, t = U.today();
+    if (!(a.title || '').trim()) { toast('Adj nevet a teendőnek.'); return; }
+    var ex = a.id ? Sch.act(state, a.id) : null;
+    var sched = { type: a.type, days: a.days.slice(), n: Math.max(2, parseInt(a.n, 10) || 2), quota: Math.max(1, parseInt(a.quota, 10) || 1) };
+    if (a.type === 'every') sched.anchor = ex && ex.sched.type === 'every' && ex.sched.anchor ? ex.sched.anchor : t;
+    var obj = ex || { id: 'a_' + U.uid(), projectId: a.projectId, startDate: t };
+    var wasPaused = !!(ex && ex.paused);
+    Object.assign(obj, { title: a.title.trim(), sched: sched, time: a.time || null, dur: Math.max(5, parseInt(a.dur, 10) || 30), important: !!a.important, habit: !!a.habit, log: !!a.log });
+    if (ex) { obj.paused = !!a.paused; if (a.paused) obj.pausedBy = 'user'; else delete obj.pausedBy; }
+    if (!Sch.projActive(state, obj.projectId)) { obj.paused = true; obj.pausedBy = obj.pausedBy || 'proj'; }
+    if (!ex) state.activities.push(obj);
+    if (obj.paused && !wasPaused) { var r = {}; r[obj.id] = 1; removeActsFromDays(r); }
+    var mm = state.metrics.find(function (m) { return m.projectId === obj.projectId && m.projectMetric && !m.activityId; });
+    if (mm) mm.activityId = obj.id;
+    closeSheet(); commit();
+    if (!ex && !obj.paused && Sch.isDue(state, obj, t) && state.days[t] && !state.days[t].items.some(function (i) { return i.refId === obj.id; })) toast('Holnaptól ott lesz a napodban.', 'addToday', obj.id, 'Mára is');
+    else toast(ex ? 'Elmentve.' : 'Rendszeres teendő kész.');
+  };
+  A.delAct = function () {
+    var a = ui.sheet.draft;
+    if (!confirm('Törlöd: ' + a.title + '? A sorozata is elvész.')) return;
+    var r = {}; r[a.id] = 1; removeActsFromDays(r);
+    state.activities = state.activities.filter(function (x) { return x.id !== a.id; });
+    state.metrics.forEach(function (m) { if (m.activityId === a.id) m.activityId = null; });
+    closeSheet(); commit(); toast('Törölve.');
   };
   A.delProj = function (d) {
-    var p = Sch.proj(state, d.id);
-    if (!p || !confirm('Törlöd: ' + p.name + '? Az ütemezései is törlődnek; az események, feladatok és ötletek megmaradnak projekt nélkül.')) return;
-    var removed = {};
+    var p = Sch.proj(state, d.id); if (!p) return;
+    var nT = state.tasks.filter(function (x) { return x.projectId === p.id; }).length, nL = state.log.filter(function (x) { return x.projectId === p.id; }).length;
+    if (!confirm('Véglegesen törlöd: ' + p.name + '?\n\nTörlődik vele ' + nT + ' feladat, a rendszeres teendői és ' + nL + ' naplóbejegyzés. Az események és ötletek projekt nélkül megmaradnak.\n\nHa csak elrejtenéd, válaszd inkább az Archiválást.')) return;
+    var removed = {}, gone = {};
     state.activities = state.activities.filter(function (a) { if (a.projectId === p.id) { removed[a.id] = 1; return false; } return true; });
     removeActsFromDays(removed);
+    state.tasks = state.tasks.filter(function (x) { if (x.projectId === p.id) { gone[x.id] = 1; return false; } return true; });
+    removeProjFromDays(p.id);
+    state.log = state.log.filter(function (x) { return x.projectId !== p.id; });
     state.metrics = state.metrics.filter(function (m) { return m.projectId !== p.id; });
-    ['events', 'tasks', 'ideas'].forEach(function (k) { state[k].forEach(function (x) { if (x.projectId === p.id) x.projectId = null; }); });
+    ['events', 'ideas'].forEach(function (k) { state[k].forEach(function (x) { if (x.projectId === p.id) x.projectId = null; }); });
     state.projects = state.projects.filter(function (x) { return x.id !== p.id; });
     closeAll(); commit(); toast('Projekt törölve.');
   };
   A.archiveProj = function (d) {
     var p = Sch.proj(state, d.id); if (!p) return;
     p.archived = !p.archived;
-    state.activities.forEach(function (a) { if (a.projectId === p.id) a.paused = p.archived; });
-    if (p.archived) { var r = {}; state.activities.forEach(function (a) { if (a.projectId === p.id) r[a.id] = 1; }); removeActsFromDays(r); }
-    closeAll(); commit(); toast(p.archived ? 'Archiválva.' : 'Visszaállítva.');
+    setProjActive(p, Sch.projState(p) === 'active');
+    closeAll(); commit(); toast(p.archived ? 'Archiválva. A Projektek alján találod.' : 'Visszaállítva.');
+  };
+  A.closeProj = function (d) {
+    var p = Sch.proj(state, d.id); if (!p) return;
+    if (p.status === 'closed') {
+      p.status = 'active'; p.closedAt = null; setProjActive(p, !p.archived);
+      commit(); toast('Újranyitva.'); return;
+    }
+    var open = state.tasks.filter(function (x) { return x.projectId === p.id && !x.done; }).length;
+    if (!confirm('Lezárod: ' + p.name + '?' + (open ? '\n\n' + open + ' nyitott feladata van; ezek nem kerülnek többé a napodba (újranyitással visszajönnek).' : '') + '\n\nA napló megmarad.')) return;
+    p.status = 'closed'; p.closedAt = U.today(); setProjActive(p, false);
+    closeAll(); commit(); toast('Lezárva. Gratulálok!');
   };
   A.saveCat = function () {
     var d = ui.sheet.draft;
@@ -723,6 +907,12 @@
     var m = state.metrics.find(function (x) { return x.id === d.id; });
     if (m) metricAutoDone(m, v, d.date);
     commit();
+  };
+  CH.entryProj = function (el) {
+    var d = ui.sheet && ui.sheet.draft; if (!d) return;
+    d.projectId = el.value; var p = Sch.proj(state, el.value);
+    if (p) d.catId = p.catId;
+    render();
   };
   CH.remind = function (el) { if (ui.sheet && ui.sheet.draft) { ui.sheet.draft.remind = CA.notify.parseRemind(el.value); } };
   CH.setting = function (el) {

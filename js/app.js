@@ -2,7 +2,7 @@
 (function () {
   var CA = window.CA = window.CA || {};
   var U = CA.util, Sch = CA.sched, Store = CA.store, V = CA.views;
-  CA.VERSION = '1.6.1';
+  CA.VERSION = '1.6.2';
   var ALL = [0, 1, 2, 3, 4, 5, 6];
 
   var state = null, root = null;
@@ -174,7 +174,7 @@
         target: pr.goal && pr.goal.target != null ? pr.goal.target : '', unit: (pr.goal && pr.goal.unit) || '', start: pr.goal && pr.goal.start ? pr.goal.start : '',
         hasDeadline: !!pr.deadline, deadline: pr.deadline || '', countdown: !!pr.countdown,
         metricOn: !!gm, metricId: gm ? gm.id : null, metricName: gm ? gm.name : '', metricUnit: gm ? gm.unit : '', metricTarget: gm && gm.target != null ? gm.target : ''
-      } : { name: '', catId: state.categories[0] ? state.categories[0].id : null, client: '', note: '', goalType: 'none', target: '', unit: '', start: '', hasDeadline: false, deadline: '', countdown: true, metricOn: false, metricName: '', metricUnit: '', metricTarget: '' };
+      } : { name: '', catId: ds.cat || (state.categories[0] ? state.categories[0].id : null), client: '', note: '', goalType: 'none', target: '', unit: '', start: '', hasDeadline: false, deadline: '', countdown: true, metricOn: false, metricName: '', metricUnit: '', metricTarget: '' };
       s.id = ds.id || 'new';
     } else if (type === 'proj') {
       s.month = (ui.sheet && ui.sheet.type === 'proj' && ui.sheet.id === ds.id && ui.sheet.month) || U.today().slice(0, 7);
@@ -891,7 +891,43 @@
     if (ui.sheet && ui.sheet.draft && 'catId' in ui.sheet.draft) ui.sheet.draft.catId = c.id;
     commit();
   };
-  A.catIconSet = function (d) { var c = Sch.cat(state, d.id); if (c) { c.icon = d.k; closeSheet(); commit(); } };
+  A.catIconSet = function (d) { var c = Sch.cat(state, d.id); if (c) { c.icon = d.k; if (!d.stay) closeSheet(); commit(); } };
+  A.gridTap = function (d, el, e) {
+    var r = el.getBoundingClientRect(), y = (e && e.clientY != null ? e.clientY : r.top) - r.top;
+    var m = Math.floor((+d.lo + y / V.PXM) / 15) * 15;
+    m = Math.max(0, Math.min(24 * 60 - 15, m));
+    openSheet('entry', { mode: 'task', date: d.date, time: U.toInputTime(m) });
+  };
+  A.delArea = function (d) {
+    var c = Sch.cat(state, d.id); if (!c) return;
+    var others = state.categories.filter(function (x) { return x.id !== c.id; });
+    if (!others.length) return;
+    var ps = state.projects.filter(function (p) { return p.catId === c.id; });
+    var to = Sch.cat(state, (document.getElementById('ar-to') || {}).value) || others[0];
+    if (d.how === 'all') {
+      if (!confirm('Törlöd a(z) ' + c.name + ' területet és a hozzá tartozó ' + ps.length + ' projektet, a feladataikkal, rendszeres teendőikkel és naplójukkal együtt? Ez nem vonható vissza.')) return;
+      if (!confirm('Biztosan? A projekt nélküli feladatok és események megmaradnak, terület nélkül.')) return;
+      ps.forEach(function (p) {
+        var removed = {};
+        state.activities = state.activities.filter(function (a) { if (a.projectId === p.id) { removed[a.id] = 1; return false; } return true; });
+        removeActsFromDays(removed);
+        state.tasks = state.tasks.filter(function (x) { return x.projectId !== p.id; });
+        removeProjFromDays(p.id);
+        state.log = state.log.filter(function (x) { return x.projectId !== p.id; });
+        state.metrics = state.metrics.filter(function (m) { return m.projectId !== p.id; });
+        ['events', 'ideas'].forEach(function (k) { state[k].forEach(function (x) { if (x.projectId === p.id) x.projectId = null; }); });
+      });
+      state.projects = state.projects.filter(function (p) { return p.catId !== c.id; });
+      ['tasks', 'events'].forEach(function (k) { state[k].forEach(function (x) { if (x.catId === c.id) x.catId = null; }); });
+    } else {
+      if (!confirm('Törlöd a(z) ' + c.name + ' területet?' + (ps.length ? ' A ' + ps.length + ' projektje ide kerül: ' + to.name + '.' : ''))) return;
+      ps.forEach(function (p) { p.catId = to.id; });
+      ['tasks', 'events'].forEach(function (k) { state[k].forEach(function (x) { if (x.catId === c.id) x.catId = to.id; }); });
+      Object.keys(state.days).forEach(function (dd) { state.days[dd].items.forEach(function (i) { if (i.catId === c.id) i.catId = to.id; }); });
+    }
+    state.categories = others;
+    closeAll(); commit(); toast('Terület törölve.');
+  };
   A.catColor = function (d) { var c = Sch.cat(state, d.id); if (c) { c.color = d.c; commit(); } };
   A.screenOk = function (d) { var day = state.days[U.today()]; if (day) { day.screenOk = d.v === '1'; commit(); } };
   A.closeDay = function () {
@@ -967,7 +1003,7 @@
       var el = e.target.closest('[data-a]');
       if (!el || !root.contains(el)) return;
       var fn = A[el.dataset.a];
-      if (fn) { e.preventDefault(); fn(el.dataset, el); }
+      if (fn) { e.preventDefault(); fn(el.dataset, el, e); }
     });
     root.addEventListener('input', function (e) {
       var el = e.target;

@@ -106,6 +106,13 @@ Claude a Google Drive-kapcsolatával új szövegfájlt hoz létre a **Callan pos
 
 ## Változások
 
+**1.6.2**
+- Területek szerkesztése: a Projektek képernyőn a terület fejlécére koppintva (vagy a Beállításokban) módosíthatod a nevét, színét és ikonját, és új projektet is felvehetsz benne.
+- Terület törlése: a projektjei átkerülnek egy másik területre, vagy kérésre a projektekkel együtt törlődik. Az utolsó terület nem törölhető.
+- A területkártyán a hónap naplózott órái látszanak a régi „E héten 0 / 4 óra” helyett.
+- A Ma képernyő „A napod” része ugyanazt az arányos órarácsot használja, mint a Naptár: az üres idő üres marad, a pipák, a csillag és a mozgatás megmaradt.
+- Mindkét nézetben az üres részre koppintva új feladat nyílik azzal az időponttal (15 percre kerekítve). A kiszámolt „Szabad” sávok megszűntek.
+
 **1.6.1**
 - A törölt, szüneteltetett vagy lezárt projekthez tartozó rendszeres teendők a mai napból is kikerülnek, nem maradnak benne szerkeszthetetlenül.
 - Rendszeres teendő csak projekthez tartozhat. Ha valamelyik projekt nélkül maradt, a Projektek képernyőn külön listában látszik, és ott projekthez rendelheted vagy törölheted.

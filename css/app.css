@@ -357,3 +357,22 @@ a.btn { display: inline-flex; }
 .dg { background: transparent; box-shadow: none; border-radius: 0; }
 .dg-hour { border-top-color: #EADFCF; }
 .dg-free { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .7) 0 8px, rgba(223, 204, 177, .16) 8px 16px); }
+/* 1.6.2: közös órarács a Ma és a Naptár nézetben */
+.dg { cursor: copy; }
+.dg-it { flex-direction: row; align-items: center; gap: 6px; padding: 0 6px 0 0; cursor: default; }
+.dg-main { flex: 1 1 auto; min-width: 0; align-self: stretch; border: 0; background: none; text-align: left; padding: 5px 0 5px 8px; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; overflow: hidden; color: inherit; }
+.dg-it.small .dg-main { justify-content: center; padding-top: 0; padding-bottom: 0; }
+.dg-it .check { width: 24px; height: 24px; }
+.dg-it .check svg { width: 13px; height: 13px; }
+.dg-it .tl-star { width: 28px; height: 28px; }
+.dg-it .tl-move { width: 28px; height: 28px; }
+.dg-it.fix .check { border-color: rgba(255, 255, 255, .45); }
+.dg-it.fix .tl-star { color: rgba(255, 255, 255, .35); }
+.dg-it.fix .tl-star.on { color: #C4A071; }
+.dg-it.fix .fix-badge { margin-right: 4px; vertical-align: 0; }
+.dg-s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dg-close { position: absolute; left: 6px; right: 6px; height: 28px; border: 0; border-radius: 10px; background: #EFE4D4; color: #5E4E41; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12.5px; z-index: 2; }
+.dg-close svg { width: 15px; height: 15px; }
+.dg-now span { position: absolute; left: -48px; top: -9px; width: 40px; text-align: right; font-size: 11.5px; font-weight: 700; color: var(--ink); background: var(--bg); }
+.area-head { width: 100%; border: 0; background: none; padding: 0; text-align: left; }
+.area-edit { color: var(--faint); display: flex; }

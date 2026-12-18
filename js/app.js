@@ -2,7 +2,7 @@
 (function () {
   var CA = window.CA = window.CA || {};
   var U = CA.util, Sch = CA.sched, Store = CA.store, V = CA.views;
-  CA.VERSION = '1.6.0';
+  CA.VERSION = '1.6.1';
   var ALL = [0, 1, 2, 3, 4, 5, 6];
 
   var state = null, root = null;
@@ -355,6 +355,12 @@
 
   /* ---------- Műveletek ---------- */
   var A = {};
+  A.dropItem = function (d) {
+    var day = state.days[d.date]; if (!day) return;
+    day.items = day.items.filter(function (i) { return i.id !== d.id; });
+    day.top3 = (day.top3 || []).filter(function (id) { return id !== d.id; });
+    closeAll(); commit(); toast('Eltávolítva a napból.');
+  };
   A.toggle = function (d) { ui[d.k] = !ui[d.k]; render(); };
   A.deskMove = function (d) { deskMove(Number(d.d)); };
   A.deskCols = function (d) { lsSet('callan.cols', String(d.n)); render(); };
@@ -818,10 +824,12 @@
   A.saveAct = function () {
     var a = ui.sheet.draft, t = U.today();
     if (!(a.title || '').trim()) { toast('Adj nevet a teendőnek.'); return; }
+    if (!a.projectId || !Sch.proj(state, a.projectId)) { toast('Válaszd ki, melyik projekthez tartozik.'); return; }
     var ex = a.id ? Sch.act(state, a.id) : null;
     var sched = { type: a.type, days: a.days.slice(), n: Math.max(2, parseInt(a.n, 10) || 2), quota: Math.max(1, parseInt(a.quota, 10) || 1) };
     if (a.type === 'every') sched.anchor = ex && ex.sched.type === 'every' && ex.sched.anchor ? ex.sched.anchor : t;
-    var obj = ex || { id: 'a_' + U.uid(), projectId: a.projectId, startDate: t };
+    var obj = ex || { id: 'a_' + U.uid(), startDate: t };
+    obj.projectId = a.projectId;
     var wasPaused = !!(ex && ex.paused);
     Object.assign(obj, { title: a.title.trim(), sched: sched, time: a.time || null, dur: Math.max(5, parseInt(a.dur, 10) || 30), important: !!a.important, habit: !!a.habit, log: !!a.log });
     if (ex) { obj.paused = !!a.paused; if (a.paused) obj.pausedBy = 'user'; else delete obj.pausedBy; }

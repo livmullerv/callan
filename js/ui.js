@@ -277,7 +277,7 @@
     function free(a, b) {
       if (isToday) a = Math.max(a, Math.ceil(now / 15) * 15);
       if (b - a < 30) return;
-      html += '<div class="tl-row"><div class="tl-time t-s">' + U.toHM(a) + '</div><button type="button" class="tl-free" data-a="open" data-s="entry" data-date="' + date + '" data-time="' + U.toInputTime(a) + '" data-until="' + U.toInputTime(b) + '"><span>Szabad · ' + durTxt(b - a) + '</span><span class="tl-free-plus">' + I.plus + '</span></button></div>';
+      html += '<div class="tl-row"><div class="tl-time t-s">' + U.toHM(a) + '</div><button type="button" class="tl-free" style="height:' + Math.round(Math.max(36, Math.min(320, (b - a) * 0.9))) + 'px" data-a="open" data-s="entry" data-date="' + date + '" data-time="' + U.toInputTime(a) + '" data-until="' + U.toInputTime(b) + '"><span>Szabad · ' + durTxt(b - a) + '</span><span class="tl-free-plus">' + I.plus + '</span></button></div>';
     }
     rows.forEach(function (it) {
       if (prevEnd != null && it.kind !== 'close' && it.start > prevEnd && prevEnd >= wake && it.start <= cut) free(prevEnd, it.start);
@@ -657,6 +657,11 @@
       else h += '<p class="help">Nincs aktív projekt ebben a területben.</p>';
       h += '</div>';
     });
+    var orph = Sch.orphanActs(state);
+    if (orph.length) {
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="label" style="color:#8A4B3A">Projekt nélküli rendszeres teendők</div><p class="help">Ezek egy területhez kerültek, nem projekthez, ezért nem jelennek meg a napodban. Rendeld őket egy projekthez, vagy töröld őket.</p><div class="list">' +
+        orph.map(function (a) { return '<button type="button" class="prow" data-a="open" data-s="act" data-id="' + a.id + '"><span class="prow-name">' + esc(a.title) + '</span><span class="prow-meta">' + Sch.describe(a) + '</span></button>'; }).join('') + '</div></div>';
+    }
     [['closed', 'Lezárt', 'showClosed'], ['archived', 'Archivált', 'showArch']].forEach(function (g) {
       var list = state.projects.filter(function (p) { return Sch.projState(p) === g[0]; });
       if (!list.length) return;
@@ -1064,7 +1069,12 @@
       if (!it.done && it.start != null && (it.kind === 'activity' || it.kind === 'task')) h += '<button type="button" class="btn block" style="background:var(--card);color:var(--ink);box-shadow:var(--shadow)" data-a="open" data-s="swap" data-date="' + s.date + '" data-id="' + it.id + '">Helyette mást…</button>';
       if (it.kind === 'activity' || it.kind === 'task') h += '<div class="card frow"><div><div style="font-weight:600;font-size:15px">A mai három dolog egyike</div><div class="small muted">Legfeljebb három lehet</div></div>' + sw(inTop, 'data-a="star" data-date="' + s.date + '" data-id="' + it.id + '"', 'Fő dolog') + '</div>';
     }
+    if (it.kind === 'activity' && !Sch.act(state, it.refId)) {
+      h += '<div class="card"><p class="help">Ez a rendszeres teendő már nem létezik (törölted, vagy egy másik eszközön törlődött).</p></div><button type="button" class="btn block" data-a="dropItem" data-date="' + s.date + '" data-id="' + it.id + '">Eltávolítás a napból</button>';
+      return h;
+    }
     if (it.kind === 'activity') {
+      h += '<button type="button" class="btn block" style="background:var(--card);color:var(--ink);box-shadow:var(--shadow)" data-a="open" data-s="act" data-id="' + it.refId + '">Rendszeres teendő szerkesztése</button>';
       h += moveCard(s.date, it);
       var a = Sch.act(state, it.refId);
       h += '<div class="chips">' + (a && a.sched.type !== 'daily' && a.sched.type !== 'weekdays' ? '<button type="button" class="btn-white" data-a="resolve" data-date="' + s.date + '" data-id="' + it.id + '" data-how="tomorrow">Másnapra</button>' : '') +
@@ -1312,7 +1322,8 @@
     h += seg([['habit', 'Szokás'], ['log', 'Naplózott rutin']], a.log ? 'log' : 'habit', function (v) { return 'data-a="d" data-k="logMode" data-v="' + v + '"'; });
     h += '<p class="help" style="margin-top:-8px">' + (a.log ? 'Kész-kor megkérdezem, mit csináltál és mennyi ideig, és bekerül a projekt naplójába.' : 'Csak kipipálod, nem kell dokumentálni. A sorozatát számolom.') + '</p>';
     h += '<div class="card" style="display:flex;flex-direction:column;gap:14px"><label for="ac-title" class="label">Mi a teendő?</label><input id="ac-title" class="field title" value="' + esc(a.title) + '" data-bind="title" placeholder="' + (a.log ? 'pl. Hirdetéskezelés' : 'pl. Írás') + '">' +
-      (p ? '<div class="small muted">Projekt: ' + esc(p.name) + '</div>' : '') + '</div>';
+      '<label for="ac-proj" class="label">Projekt</label><select id="ac-proj" class="field" data-bind="projectId" data-rerender="1"><option value="">Válassz projektet…</option>' + projOptions(state, a.projectId).replace('<option value="">Nincs projekt</option>', '') + '</select>' +
+      (!p ? '<p class="help" style="color:#8A4B3A">Rendszeres teendő csak projekthez tartozhat. Válaszd ki, melyikhez.</p>' : '') + '</div>';
     h += '<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="label">Ritmus</div><div role="radiogroup" aria-label="Ritmus" style="display:flex;flex-direction:column;gap:2px">' +
       radio(a.type === 'daily', 'Adott napokon', 'pl. minden nap, vagy hétfőn és csütörtökön', 'data-a="d" data-k="type" data-v="daily"') +
       radio(a.type === 'every', 'Néhány naponta', 'pl. kétnaponta, mint a Pilates', 'data-a="d" data-k="type" data-v="every"') +
@@ -1325,7 +1336,7 @@
       '<p class="help">Időpont nélkül Callan keres neki szabad helyet.</p>' +
       '<div class="frow"><span class="flabel">Fő dolog lehet</span>' + sw(a.important, 'data-a="dToggle" data-k="important"', 'Fő dolog') + '</div>' +
       '<div class="frow"><span class="flabel">Kör a Ma képernyő szokásai között</span>' + sw(a.habit, 'data-a="dToggle" data-k="habit"', 'Szokáskör') + '</div></div>';
-    if (a.id) h += '<div class="card frow"><div><div style="font-weight:600;font-size:15px">Szünetel</div><div class="small muted">Addig nem kerül a napodba</div></div>' + sw(a.paused, 'data-a="dToggle" data-k="paused"', 'Szünetel') + '</div>';
+    if (a.id) h += '<div class="card frow"><div><div style="font-weight:600;font-size:15px">Szünetel (archiválva)</div><div class="small muted">Addig nem kerül a napodba, de bármikor visszakapcsolhatod</div></div>' + sw(a.paused, 'data-a="dToggle" data-k="paused"', 'Szünetel') + '</div>';
     h += '<button type="button" class="btn block" data-a="saveAct">Mentés</button>';
     if (a.id) h += '<button type="button" class="btn-danger" style="align-self:center" data-a="delAct">Törlés</button>';
     return h;

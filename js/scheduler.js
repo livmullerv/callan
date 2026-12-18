@@ -251,6 +251,9 @@
     return out;
   }
 
+  /* Rendszeres teendő, amelynek nincs (létező) projektje. */
+  Sch.orphanActs = function (state) { return state.activities.filter(function (a) { return !a.projectId || !Sch.proj(state, a.projectId); }); };
+
   Sch.projectDay = function (state, date, noTasks) {
     var st = state.settings, items = [];
     var wake = U.toMin(st.wake), ws = U.toMin(st.workStart), lunch = U.toMin(st.lunch), cut = U.toMin(st.screenCut);
@@ -260,6 +263,7 @@
     state.events.filter(function (e) { return e.date === date; }).forEach(function (e) { items.push.apply(items, eventItems(state, e)); });
     var due = [];
     state.activities.forEach(function (a) {
+      if (!a.projectId || !Sch.proj(state, a.projectId) || !Sch.projActive(state, a.projectId)) return;
       var ov = state.overrides[a.id + '|' + date] || {};
       if (ov.skip) return;
       if (!(Sch.isDue(state, a, date) || ov.extra)) return;
@@ -291,6 +295,16 @@
     var ids = {};
     evs.forEach(function (e) { ids['e:' + e.id] = e; ids['r:' + e.id] = e; });
     day.items = day.items.filter(function (i) { return (i.kind !== 'event' && i.kind !== 'travel') || ids[i.id]; });
+    // Ma és később: ami törölt, szüneteltetett vagy lezárt projekthez tartozó rendszeres teendő volt, és még nincs kész, kikerül.
+    if (date >= U.today()) {
+      var before = day.items.length;
+      day.items = day.items.filter(function (i) {
+        if (i.kind !== 'activity' || i.done) return true;
+        var a = Sch.act(state, i.refId);
+        return !!(a && !a.paused && Sch.projActive(state, a.projectId) && (!a.projectId || Sch.proj(state, a.projectId)));
+      });
+      if (day.items.length !== before) day.top3 = (day.top3 || []).filter(function (id) { return day.items.some(function (i) { return i.id === id; }); });
+    }
     evs.forEach(function (e) {
       eventItems(state, e).forEach(function (fresh) {
         var old = day.items.find(function (i) { return i.id === fresh.id; });

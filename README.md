@@ -106,6 +106,12 @@ Claude a Google Drive-kapcsolatával új szövegfájlt hoz létre a **Callan pos
 
 ## Változások
 
+**1.6.1**
+- A törölt, szüneteltetett vagy lezárt projekthez tartozó rendszeres teendők a mai napból is kikerülnek, nem maradnak benne szerkeszthetetlenül.
+- Rendszeres teendő csak projekthez tartozhat. Ha valamelyik projekt nélkül maradt, a Projektek képernyőn külön listában látszik, és ott projekthez rendelheted vagy törölheted.
+- A napban a rendszeres teendőkön ott a „Rendszeres teendő szerkesztése” gomb.
+- A szabad sávok a Ma idővonalán is az időtartamukkal arányos magasak, csíkos mintával. A naptári órarácsnak nincs fehér háttere.
+
 **1.6.0**
 - A projekt mappa: feladatok, rendszeres teendők, események és napló egy helyen. Van projekt-adatlap szerkesztéssel, lezárással, archiválással és törléssel.
 - A rendszeres teendő kétféle lehet. A szokást csak kipipálod. A naplózott rutin kész-kor leírást és időt kér.

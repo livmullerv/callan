@@ -100,11 +100,19 @@ Claude a Google Drive-kapcsolatával új szövegfájlt hoz létre a **Callan pos
 - A projekteket és kategóriákat név szerint keresi meg, kis- és nagybetűtől, valamint ékezettől függetlenül.
 - Feladatnál a `due` határidős feladatot jelent (a `hours` vagy az `est` percben adja meg a rászánt időt). `due` nélkül adott napi feladat lesz, `date` és opcionális `time` mezővel.
 - Feladatnál `note` a leírás, `repeat` az ismétlődés (`hetente`, `kéthetente`, `havonta` vagy egy szám: ennyi naponta). Dátum és határidő nélkül „valamikor” feladat lesz. A `time` fix időpontot jelent.
+- Meglévő projekt módosítása: `{ "op": "project", "title": "Régi név", "update": true, "rename": "Új név", "client": "…", "note": "…", "category": "…" }`.
+- Terület átnevezése vagy létrehozása: `{ "op": "area", "title": "Home office", "rename": "Vállalkozás" }`.
+- Rendszeres teendő: `{ "op": "routine", "project": "…", "title": "…", "minutes": 20, "perWeek": 2 }` (naplózott rutin; `everyDays`, `days` [0 = hétfő], `weekdays`, `time` is megadható). Szokáshoz `"op": "habit"`.
 - A `log` naplóbejegyzést ír egy meglévő projekt naplójába (`hours` vagy `minutes`, `note`, `link`, `date`).
 - Eseménynél `start` nélkül egész napos lesz.
 - A sikeresen felvett tételeket és az esetleg kihagyottakat Callan a Ma képernyőn jelzi („Claude beírt … dolgot”).
 
 ## Változások
+
+**1.6.3**
+- Havi kivonat „Tömör” nézettel: csak tételenkénti órák és végösszeg.
+- Postaláda: meglévő projekt módosítása (átnevezés, ügyfél, leírás, terület), terület átnevezése, rendszeres teendő (szokás vagy naplózott rutin) felvétele.
+- A hosszú projektleírás összecsukva jelenik meg, „Teljes leírás” gombbal.
 
 **1.6.2**
 - Területek szerkesztése: a Projektek képernyőn a terület fejlécére koppintva (vagy a Beállításokban) módosíthatod a nevét, színét és ikonját, és új projektet is felvehetsz benne.
